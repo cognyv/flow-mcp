@@ -1,6 +1,6 @@
 {
   "name": "flow-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local MCP server that drives Google Flow in a dedicated Chrome profile",
   "main": "index.js",
   "scripts": {

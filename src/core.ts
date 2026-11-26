@@ -511,6 +511,10 @@ export class LocalCore implements Core {
     return runGeneration(job);
   });
 
+  get hasActiveJobs(): boolean {
+    return this.queue.list().some((j) => j.status === "queued" || j.status === "running");
+  }
+
   async status({ detailed }: Args<"status">) {
     const flow = await getFlowState(detailed && !this.queue.busy);
     return { flow, pacing: this.queue.pausedReason, output_root: OUTPUT_ROOT, jobs: this.queue.list().map(jobView) };

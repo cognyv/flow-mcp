@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { captionPreviewHere, captionSetupHere, captionsHere, narrateHere, presenterHere, transcribeHere, voicesHere, type Core } from "./core.js";
+import { ensureDaemon, isConnectionError } from "./daemon.js";
 import { PORT, TOKEN_FILE } from "./server.js";
 
-// Used when another flow-mcp process (Studio or a second Claude client) already owns the Flow tab and queue.
-async function call(method: string, args: unknown): Promise<unknown> {
+async function postCall(method: string, args: unknown): Promise<unknown> {
   const res = await fetch(`http://127.0.0.1:${PORT}/api/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-flow-token": readFileSync(TOKEN_FILE, "utf8").trim() },
@@ -12,6 +12,25 @@ async function call(method: string, args: unknown): Promise<unknown> {
   const data = (await res.json()) as { error?: string };
   if (!res.ok) throw new Error(data.error ?? `flow-mcp owner process answered ${res.status}`);
   return data;
+}
+
+// Used when talking to the shared daemon on localhost:PORT. Automatically ensures the daemon is up and
+// retries once on transport connection errors (e.g. if the owner exited cleanly between calls).
+async function call(method: string, args: unknown): Promise<unknown> {
+  const state = await ensureDaemon();
+  if (state === "external") {
+    throw new Error(`Port ${PORT} is occupied by another program, not flow-mcp.`);
+  }
+  try {
+    return await postCall(method, args);
+  } catch (err) {
+    if (!isConnectionError(err)) throw err;
+    const retriedState = await ensureDaemon();
+    if (retriedState === "external") {
+      throw new Error(`Port ${PORT} is occupied by another program, not flow-mcp.`);
+    }
+    return postCall(method, args);
+  }
 }
 
 export class RemoteCore implements Core {

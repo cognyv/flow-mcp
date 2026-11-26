@@ -3,16 +3,55 @@ import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { LocalCore, shapes, type Core } from "./core.js";
+import { ensureDaemon } from "./daemon.js";
 import { PLAYBOOK } from "./playbook.js";
 import { RemoteCore } from "./remote.js";
-import { PORT, startServer } from "./server.js";
+import { PORT, SERVER_VERSION } from "./server.js";
 
 const local = new LocalCore();
-const role = await startServer(local);
-const core: Core = role === "client" ? new RemoteCore() : local;
-const studio = role === "none" ? undefined : `http://127.0.0.1:${PORT}`;
+const remote = new RemoteCore();
+let externalPortOwner = false;
 
-const server = new McpServer({ name: "flow-mcp", version: "0.2.0" });
+async function resolveCore(): Promise<Core> {
+  if (externalPortOwner) return local;
+  if ((await ensureDaemon()) === "external") {
+    externalPortOwner = true;
+    return local;
+  }
+  return remote;
+}
+
+const core: Core = {
+  status: async (a) => (await resolveCore()).status(a),
+  generate: async (a) => (await resolveCore()).generate(a),
+  wait: async (a) => (await resolveCore()).wait(a),
+  cancel: async (a) => (await resolveCore()).cancel(a),
+  retry: async (a) => (await resolveCore()).retry(a),
+  assets: async (a) => (await resolveCore()).assets(a),
+  download: async (a) => (await resolveCore()).download(a),
+  assemble: async (a) => (await resolveCore()).assemble(a),
+  techniques: async (a) => (await resolveCore()).techniques(a),
+  voices: () => local.voices(),
+  narrate: (a) => local.narrate(a),
+  new_project: async (a) => (await resolveCore()).new_project(a),
+  character: async (a) => (await resolveCore()).character(a),
+  characters: async () => (await resolveCore()).characters(),
+  character_edit: async (a) => (await resolveCore()).character_edit(a),
+  edit: async (a) => (await resolveCore()).edit(a),
+  trash: async (a) => (await resolveCore()).trash(a),
+  discard: async (a) => (await resolveCore()).discard(a),
+  set_key: async (a) => (await resolveCore()).set_key(a),
+  continue_shot: async (a) => (await resolveCore()).continue_shot(a),
+  agent: async (a) => (await resolveCore()).agent(a),
+  outputs: async () => (await resolveCore()).outputs(),
+  transcribe: (a) => local.transcribe(a),
+  caption_preview: (a) => local.caption_preview(a),
+  captions: (a) => local.captions(a),
+  presenter: (a) => local.presenter(a),
+  caption_setup: () => local.caption_setup(),
+};
+
+const server = new McpServer({ name: "flow-mcp", version: SERVER_VERSION });
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 const reply = async (work: Promise<unknown>, extra: object = {}): Promise<ToolResult> => {
@@ -93,7 +132,16 @@ server.registerTool(
     inputSchema: shapes.status,
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
-  (args) => reply(core.status(args), { studio, playbook: PLAYBOOK, ...(tasks.size ? { slow_calls: [...tasks.values()].map(({ result, ...t }) => t) } : {}) }),
+  async (args) => {
+    const status = core.status(args);
+    await status.catch(() => {});
+    const studio = externalPortOwner ? undefined : `http://127.0.0.1:${PORT}`;
+    return reply(status, {
+      ...(studio ? { studio } : {}),
+      playbook: PLAYBOOK,
+      ...(tasks.size ? { slow_calls: [...tasks.values()].map(({ result, ...t }) => t) } : {}),
+    });
+  },
 );
 
 server.registerTool(
