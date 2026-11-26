@@ -1,7 +1,6 @@
 # flow-mcp
 
-Drive **Google Flow** (flow.google.com) from Claude, Codex or any other MCP app, or from a local control
-panel, using Flow's own credits (free with any Google account: 50 a day), not the pay-per-use video API.
+Drive Google Flow (flow.google.com) from Antigravity, Claude, Codex or any other MCP app, or from a local control panel, using Flow's own credits (free with any Google account: 50 a day), not the pay-per-use video API.
 
 It is a small program that runs on your own machine. It opens its own Chrome window, signs in
 as you, and clicks Flow's real buttons. There is no browser extension, no hosted service and no
